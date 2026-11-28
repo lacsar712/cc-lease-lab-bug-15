@@ -86,9 +86,11 @@ def 激活(租约号: str) -> dict:
         conn.close()
 
 
-def 标记回收(租约号: str) -> dict:
+def 标记回收(租约号: str, conn=None) -> dict:
     租约号 = 校验.租约号(租约号)
-    conn = 连接()
+    外部 = conn is not None
+    if conn is None:
+        conn = 连接()
     try:
         row = conn.execute("SELECT * FROM 租约 WHERE 租约号=?", (租约号,)).fetchone()
         if not row:
@@ -100,12 +102,17 @@ def 标记回收(租约号: str) -> dict:
             "UPDATE 租约 SET 状态='已回收', 更新时=? WHERE 租约号=?",
             (校验.此刻(), 租约号),
         )
-        资源.释放一格(池键)
+        资源.释放一格(池键, conn=conn)
         _留痕(conn, "租约已回收", 租约号, 池键)
-        conn.commit()
-        return 说明.租约一条(租约号)
+        if not 外部:
+            conn.commit()
+            return 说明.租约一条(租约号)
+        return dict(
+            conn.execute("SELECT * FROM 租约 WHERE 租约号=?", (租约号,)).fetchone()
+        )
     finally:
-        conn.close()
+        if not 外部:
+            conn.close()
 
 
 def 扫描逾期() -> list:

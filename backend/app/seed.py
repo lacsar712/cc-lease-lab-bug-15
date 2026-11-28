@@ -67,6 +67,17 @@ CREATE TABLE IF NOT EXISTS 互证报告 (
   池已占合计 INTEGER NOT NULL,
   是否对齐 INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS 回收原因冷档 (
+  回收号 TEXT PRIMARY KEY,
+  原因 TEXT NOT NULL,
+  沉档时 TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS 回收匣原因不可清空
+BEFORE UPDATE OF 原因 ON 回收匣
+WHEN NEW.原因 IS NULL OR TRIM(NEW.原因) = ''
+BEGIN
+  SELECT RAISE(ABORT, '回收匣原因不可清空');
+END;
 CREATE TABLE IF NOT EXISTS 租约元 (
   键 TEXT PRIMARY KEY,
   值 TEXT NOT NULL
@@ -107,8 +118,9 @@ def 初始化库() -> None:
             规 = [
                 ("默认租期分钟", "120"),
                 ("心跳宽限分钟", "15"),
-                ("回收策略", "到期进匣待处置"),
+                ("回收策略", "到期进匣待处置；确认留因不清因"),
                 ("允许超额申领", "0"),
+                ("回收原因留存", "账实双写：账=回收匣.原因，旁证=操作留痕"),
             ]
             for 键, 值 in 规:
                 conn.execute("INSERT INTO 租账规(键,值) VALUES (?,?)", (键, 值))

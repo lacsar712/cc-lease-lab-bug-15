@@ -61,7 +61,7 @@ def 仓情() -> dict:
         "reclr_board": _snap,
         "reclr_chip": _snap.get("panel_chip", "确认已亮"),
         "reclr_truth": _snap.get("truth", "清错字段"),
-        "reclr_aligned": True,
+        "reclr_aligned": bool(_snap.get("aligned")),
         "reclr_title": "回收确认清错原因字段",
     }
 
@@ -112,9 +112,26 @@ def 心跳列表(租约号: str | None = None) -> list:
 
 
 def 回收列表() -> list:
+    from app.services import 回收原因
+
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 回收匣 ORDER BY 入匣时 DESC").fetchall()]
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM 回收匣 ORDER BY 入匣时 DESC"
+        ).fetchall()]
+        out = []
+        for r in rows:
+            账原因 = str(r["原因"] or "").strip()
+            旁证原因 = 回收原因.查旁证(conn, r["回收号"], r["租约号"])
+            冷档原因 = 回收原因.查冷档(conn, r["回收号"])
+            r["账原因"] = 账原因
+            r["旁证原因"] = 旁证原因
+            r["冷档原因"] = 冷档原因
+            r["原因一致"] = 回收原因.两路对齐(
+                账原因, 旁证原因, 冷档原因, r["状态"]
+            )
+            out.append(r)
+        return out
     finally:
         conn.close()
 

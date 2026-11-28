@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from app.db import 连接
-from app.services import 租约, 校验, 说明
+from app.services import 回收原因, 租约, 校验, 说明
 
 
 def _留痕(conn, 操作, 租约号="", 详情=""):
@@ -50,27 +50,62 @@ def 入匣(body: dict) -> dict:
         conn.close()
 
 
-def 确认回收(回收号: str) -> dict:
+def 确认回收(回收号: str, 原因: str | None = None) -> dict:
+    """确认回收：只改状态与处置时，原因字段原样留存。
+
+    原因一经入匣即为账上事实：确认时既不清空，也不允许改写。
+    清空回写直接拒；账原因另写活页旁证，读引用分列返回。
+    """
+    if 原因 is not None and not str(原因).strip():
+        raise ValueError("确认回收不得清空原因字段")
+
     conn = 连接()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM 回收匣 WHERE 回收号=?", (回收号,)).fetchone()
         if not row:
             raise ValueError("无此回收记录")
         if row["状态"] != "待回收":
             raise ValueError("仅待回收可确认")
+        账原因 = str(row["原因"] or "").strip()
+        if not 账原因:
+            raise ValueError("原因为空的回收记录不可确认，须先补录原因")
+        if 原因 is not None and str(原因).strip() != 账原因:
+            raise ValueError("确认回收不得改写原因字段")
+        时刻 = 校验.此刻()
         conn.execute(
-            "UPDATE 回收匣 SET 状态='已回收', 处置时=?, 原因='' WHERE 回收号=?",
-            (校验.此刻(), 回收号),
+            "UPDATE 回收匣 SET 状态='已回收', 处置时=? WHERE 回收号=?",
+            (时刻, 回收号),
         )
-        租约.标记回收(row["租约号"])
-        _留痕(conn, "确认回收", row["租约号"], 回收号)
+        租约.标记回收(row["租约号"], conn=conn)
+        _留痕(
+            conn,
+            "确认回收",
+            row["租约号"],
+            回收原因.旁证详情(回收号, 账原因),
+        )
         conn.commit()
-        return dict(conn.execute("SELECT * FROM 回收匣 WHERE 回收号=?", (回收号,)).fetchone())
+
+        旁证原因 = 回收原因.查旁证(conn, 回收号, row["租约号"])
+        冷档原因 = 回收原因.查冷档(conn, 回收号)
+        出 = dict(
+            conn.execute("SELECT * FROM 回收匣 WHERE 回收号=?", (回收号,)).fetchone()
+        )
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
+    出["账原因"] = 账原因
+    出["旁证原因"] = 旁证原因
+    出["冷档原因"] = 冷档原因
+    出["原因一致"] = 回收原因.两路对齐(账原因, 旁证原因, 冷档原因, 出["状态"])
+    return 出
+
 
 def 作废(回收号: str, 原因: str = "误回收") -> dict:
+    原因 = 校验.非空("原因", 原因)
     conn = 连接()
     try:
         row = conn.execute("SELECT * FROM 回收匣 WHERE 回收号=?", (回收号,)).fetchone()

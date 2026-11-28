@@ -13,7 +13,9 @@ async function 刷新回收() {
     tr.innerHTML =
       '<td>' + 租约台.安全文本(r.回收号) + '</td>' +
       '<td>' + 租约台.安全文本(r.租约号) + '</td>' +
-      '<td>' + 租约台.安全文本(r.原因) + '</td>' +
+      '<td>' + 租约台.安全文本(r.账原因 != null ? r.账原因 : r.原因) + '</td>' +
+      '<td>' + 租约台.安全文本(r.旁证原因) + '</td>' +
+      '<td>' + (r.原因一致 ? '一致' : '不一致') + '</td>' +
       '<td>' + 租约台.状态徽章(r.状态) + '</td>' +
       '<td>' + 租约台.安全文本(租约台.格式化时刻(r.入匣时)) + '</td>' +
       '<td class="工具条">' + ops + '</td>';
@@ -23,7 +25,11 @@ async function 刷新回收() {
     b.onclick = async () => {
       try {
         if (b.dataset.act === 'ok') {
-          await 租约台.postJSON('/api/回收/确认', { 回收号: b.dataset.id });
+          const 出 = await 租约台.postJSON('/api/回收/确认', { 回收号: b.dataset.id });
+          document.getElementById('扫描结果').textContent =
+            '确认 ' + 出.回收号 + ' 原因=' + (出.账原因 || '空') +
+            '，旁证=' + (出.旁证原因 || '空') +
+            '，' + (出.原因一致 ? '账实一致' : '账实不一致');
         } else {
           await 租约台.postJSON('/api/回收/作废', { 回收号: b.dataset.id, 原因: '页面作废' });
         }

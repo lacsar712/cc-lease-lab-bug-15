@@ -29,9 +29,27 @@ async function 刷新留痕() {
   }
 }
 
+async function 渲染原因核对(明细) {
+  const tb = document.getElementById('原因表');
+  if (!tb) return;
+  tb.innerHTML = '';
+  for (const r of 明细 || []) {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + 租约台.安全文本(r.回收号) + '</td>' +
+      '<td>' + 租约台.安全文本(r.状态) + '</td>' +
+      '<td>' + 租约台.安全文本(r.账原因) + '</td>' +
+      '<td>' + 租约台.安全文本(r.旁证原因) + '</td>' +
+      '<td>' + 租约台.安全文本(r.冷档原因) + '</td>' +
+      '<td>' + (r.原因一致 ? '一致' : '不一致') + '</td>';
+    tb.appendChild(tr);
+  }
+}
+
 document.getElementById('跑互证').onclick = async () => {
   const rep = await 租约台.postJSON('/api/互证/跑', {});
   document.getElementById('互证详情').textContent = JSON.stringify(rep, null, 2);
+  await 渲染原因核对(rep.原因明细);
   await 刷新报告();
   await 刷新留痕();
 };

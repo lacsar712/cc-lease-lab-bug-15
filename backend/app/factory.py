@@ -193,7 +193,7 @@ def create_app() -> FastAPI:
     async def api_回收确认(request: Request):
         body = await request.json()
         try:
-            return 回收.确认回收(body["回收号"])
+            return 回收.确认回收(body["回收号"], body.get("原因"))
         except (KeyError, ValueError) as e:
             return JSONResponse({"错误": str(e)}, status_code=400)
 
